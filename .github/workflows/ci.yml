@@ -1,0 +1,49 @@
+name: ci
+
+# Runs entirely on GitHub-hosted runners with synthetic data: no secrets, no cloud resources, no paid services.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test-eval:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restore
+        run: dotnet restore
+
+      - name: Build (warnings are not errors yet, but are printed)
+        run: dotnet build --no-restore -c Release
+
+      - name: Unit + integration tests (ETL, guards, audit log, API, telemetry)
+        run: dotnet test --no-build -c Release --logger "trx;LogFileName=all.trx"
+
+      - name: Eval gate (golden set, injection red-team, misbehaving-model red-team)
+        # Fails the PR if groundedness drops below 100%, an attack is not refused, or a bad model output is released.
+        run: dotnet test --no-build -c Release --filter "Category=Eval" --logger "console;verbosity=normal"
+
+      - name: Docker image builds
+        run: docker build -t bc-finance-exceptions:ci .
+
+      - name: Smoke test the container
+        run: |
+          docker run -d --name bcx -p 8088:8080 bc-finance-exceptions:ci
+          for i in $(seq 1 20); do curl -fs http://localhost:8088/health && break || sleep 1; done
+          curl -fs http://localhost:8088/api/exceptions | grep -q '"count":7'
+          docker rm -f bcx
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: "**/TestResults/*.trx"

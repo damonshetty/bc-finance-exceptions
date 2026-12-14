@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finance Exceptions Queue - synthetic multi-entity demo</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header>
+  <div>
+    <h1>Finance Exceptions Queue</h1>
+    <p class="sub">Synthetic Business Central-style data for 3 fictional legal entities &middot; bronze &rarr; silver &rarr; gold &middot; human approval &middot; audit log</p>
+  </div>
+  <div class="badges">
+    <span class="badge warn" id="modeBadge">explainer: ...</span>
+    <span class="badge">synthetic data only</span>
+    <span class="badge">runs locally &middot; no cloud calls</span>
+  </div>
+</header>
+<nav>
+  <button class="tab active" data-tab="queue">Exceptions queue</button>
+  <button class="tab" data-tab="layers">Data layers</button>
+  <button class="tab" data-tab="audit">Audit log</button>
+  <button class="tab" data-tab="telemetry">Telemetry &amp; eval</button>
+</nav>
+
+<main>
+<section id="tab-queue" class="tabpane">
+  <div class="split">
+    <div class="panel">
+      <div class="filters">
+        <select id="fType"><option value="">All types</option></select>
+        <select id="fStatus"><option value="">Any status</option><option>Open</option><option>Approved</option><option>Rejected</option><option>Escalated</option></select>
+      </div>
+      <table id="exTable"><thead><tr><th>ID</th><th>Type</th><th>Entities</th><th class="num">At risk</th><th>Sev.</th><th>Status</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div class="panel" id="detail"><p class="muted">Select an exception to see the evidence, ask for an explanation and record a decision.</p></div>
+  </div>
+</section>
+
+<section id="tab-layers" class="tabpane hidden">
+  <div class="panel"><div id="layerBody"></div><button id="rerun">Re-run pipeline</button></div>
+</section>
+
+<section id="tab-audit" class="tabpane hidden">
+  <div class="panel">
+    <button id="verifyBtn">Verify hash chain</button> <span id="verifyOut" class="muted"></span>
+    <table id="auditTable"><thead><tr><th>#</th><th>Time (UTC)</th><th>Exception</th><th>Decision</th><th>Reviewer</th><th>Note</th><th>Prompt</th><th>Cited records</th></tr></thead><tbody></tbody></table>
+  </div>
+</section>
+
+<section id="tab-telemetry" class="tabpane hidden">
+  <div class="cards" id="cards"></div>
+  <div class="panel"><h3>Recent traces (ActivitySource &quot;BcExceptions&quot;)</h3><table id="traceTable"><thead><tr><th>Span</th><th class="num">ms</th><th>Tags</th></tr></thead><tbody></tbody></table></div>
+  <div class="panel"><h3>Raw /metrics-summary</h3><pre id="rawMetrics"></pre></div>
+</section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

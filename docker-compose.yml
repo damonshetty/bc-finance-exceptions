@@ -1,0 +1,14 @@
+# Local only. No registry, no cloud, no keys. Open http://localhost:8095
+services:
+  bc-exceptions:
+    build: .
+    image: bc-finance-exceptions:local
+    ports:
+      - "127.0.0.1:8095:8080"
+    environment:
+      Explainer__Mode: mock          # deterministic local mock; see README for the hosted-model seam
+      Data__Dir: /data
+    volumes:
+      - bcdata:/data                 # keeps the audit log between restarts: docker compose down -v to wipe it
+volumes:
+  bcdata:

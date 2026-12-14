@@ -1,0 +1,27 @@
+# secrets / local config
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+
+# .NET build output
+bin/
+obj/
+*.user
+.vs/
+TestResults/
+
+# local data (SQLite warehouse and audit log)
+data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+
+# Python / Node (tooling)
+__pycache__/
+.venv/
+venv/
+node_modules/
