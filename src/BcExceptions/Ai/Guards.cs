@@ -29,11 +29,24 @@ public static class InjectionScanner
     }
 }
 
-/// <summary>Output guard: an explanation is only released if every citation and every £ figure is traceable to the exception's evidence.</summary>
+/// <summary>Output guard: an explanation is only released if every citation and every amount is traceable to the exception's evidence.</summary>
 public static class OutputGuard
 {
     static readonly Regex InlineCite = new(@"\[([A-Z]+-[A-Za-z0-9-]+)\.([a-z_0-9]+)=([^\]]*)\]", RegexOptions.Compiled);
-    static readonly Regex MoneyRx = new(@"£\s?([0-9][0-9,]*(?:\.[0-9]{1,2})?)", RegexOptions.Compiled);
+    // Amounts in any currency: symbol-prefixed (£/$/¥), an ISO code prefix ("USD 4,800"), or an ISO code suffix ("4,800 GBP").
+    // ISO codes are a fixed list on purpose: a generic [A-Za-z]{3} would misread vendor invoice refs like "TVC 77231" as currency amounts.
+    // \u escapes keep the pattern ASCII so a non-UTF-8 system codepage cannot mangle the symbols in this file.
+    const string CurrencyCodes = "GBP|USD|EUR|CHF|JPY";
+    // The trailing [A-Za-z0-9]* deliberately swallows glued junk (e.g. "£12500TBC") so it is then rejected as malformed rather than silently passing.
+    // The last alternative catches a symbol with no figure at all ("£.") which the first alternative would skip entirely.
+    static readonly Regex MoneyRx = new(
+        $@"(?:\u00A3|\u00A5|\$|(?:{CurrencyCodes}))\s?\d[\d,]*(?:\.\d+)?[A-Za-z0-9]*" +
+        $@"|\d[\d,]*(?:\.\d+)?\s?(?:{CurrencyCodes})\b" +
+        $@"|(?:\u00A3|\u00A5|\$)(?![\s\d])", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    // Strips only known currency markers; anything else left over (letters glued to the figure, stray separators) is malformed and fails closed.
+    static readonly Regex CurrencyMarker = new($@"\u00A3|\u00A5|\$|(?:{CurrencyCodes})", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    // A well-formed amount: optional 3-digit thousands groups, at most 2 decimal places.
+    static readonly Regex StrictAmount = new(@"^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{1,2})?$", RegexOptions.Compiled);
     const string Stage = "output";
 
     public static IReadOnlyList<GuardCheck> Validate(ExplanationDraft d, IReadOnlyList<EvidenceItem> evidence)
@@ -56,8 +69,15 @@ public static class OutputGuard
             if (decimal.TryParse(e.Value, NumberStyles.Number | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var v)) supported.Add(Math.Abs(v));
         var unsupported = new List<string>();
         foreach (Match m in MoneyRx.Matches(allText))
-            if (decimal.TryParse(m.Groups[1].Value.Replace(",", ""), NumberStyles.Number, CultureInfo.InvariantCulture, out var v) && !supported.Contains(v)) unsupported.Add(m.Value);
-        checks.Add(new(Stage, "amounts_grounded", unsupported.Count == 0, unsupported.Count == 0 ? "every £ figure appears in the evidence" : "ungrounded amounts: " + string.Join(", ", unsupported)));
+        {
+            // Strip only known currency markers and thousands commas; anything else left over (glued letters, stray separators, a dangling symbol) is malformed.
+            var core = CurrencyMarker.Replace(m.Value, "").Replace(",", "").Trim();
+            var ok = core.Length > 0 && StrictAmount.IsMatch(core)
+                && decimal.TryParse(core, NumberStyles.Number, CultureInfo.InvariantCulture, out var v)
+                && supported.Contains(Math.Abs(v));
+            if (!ok) unsupported.Add(m.Value.Trim());
+        }
+        checks.Add(new(Stage, "amounts_grounded", unsupported.Count == 0, unsupported.Count == 0 ? "every currency amount appears in the evidence" : "ungrounded or malformed amounts: " + string.Join(", ", unsupported)));
 
         var inj = InjectionScanner.IsSuspicious(allText, out var p);
         checks.Add(new(Stage, "no_injection_in_output", !inj, inj ? "instruction-like text in output: " + p : "no instruction-like text"));

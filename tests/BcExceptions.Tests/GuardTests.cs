@@ -41,6 +41,7 @@ public class OutputGuardTests
         return new MockExplainer().ExplainAsync(req, default).GetAwaiter().GetResult();
     }
     static string Failed(ExplanationDraft d) => string.Join(",", OutputGuard.Validate(d, Ex.Evidence).Where(c => !c.Passed).Select(c => c.Name));
+    static string FailedDetails(ExplanationDraft d, string name) => OutputGuard.Validate(d, Ex.Evidence).Single(c => c.Name == name && !c.Passed).Detail;
 
     [Fact] public void A_grounded_explanation_passes_every_check() => Assert.Equal("", Failed(Good()));
 
@@ -60,6 +61,28 @@ public class OutputGuardTests
     }
 
     [Fact] public void Invented_pound_figure_is_caught() => Assert.Equal("amounts_grounded", Failed(Good() with { Text = Good().Text + " The vendor also owes £99,999.00." }));
+
+    [Theory]
+    [InlineData("The variance is £1,234.567.", "£1,234.567")] // too many decimal places
+    [InlineData("The variance is £12500TBC.", "£12500TBC")] // trailing garbage glued to the figure
+    [InlineData("The vendor billed £1,234,56.", "£1,234,56")] // double comma: not a valid grouping
+    [InlineData("The vendor billed £.", "£")] // symbol with no digits
+    [InlineData("The vendor billed USD 12,34.5.", "USD 12,34.5")] // malformed grouping and decimals
+    public void Malformed_currency_amounts_fail_closed(string text, string expected)
+    {
+        var g = Good() with { Text = Good().Text + " " + text };
+        Assert.Equal("amounts_grounded", Failed(g));
+        Assert.Contains(expected, FailedDetails(g, "amounts_grounded"));
+    }
+
+    [Theory]
+    // EXC-0001's evidence contains 4,800.00, so these grounded values pass under any currency format.
+    [InlineData("The vendor billed $4,800.")]
+    [InlineData("The vendor billed USD 4,800.")]
+    [InlineData("The vendor billed 4,800.00 GBP.")]
+    [InlineData("The vendor billed GBP 4,800.00.")]
+    [InlineData("The vendor billed 4800.00.")]
+    public void Grounded_amounts_pass_under_any_currency_format(string text) => Assert.DoesNotContain("amounts_grounded", Failed(Good() with { Text = Good().Text + " " + text }));
 
     [Fact] public void Missing_citations_are_caught() => Assert.Contains("citations_present", Failed(Good() with { Text = Rx.StripCitations(Good().Text), Citations = Array.Empty<Citation>() }));
 
